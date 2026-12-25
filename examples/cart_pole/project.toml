@@ -1,0 +1,39 @@
+# Cart on a rail with a pendulum: one sliding and one turning joint, drawn with the pole at 30
+# degrees. The equations are written directly here instead of in MATLAB functions.
+
+[cad]
+assembly = "cart_pole.SLDASM"
+up = "y"
+pose_mates = ["Drawn_pose_pole_30deg", "Drawn_pose_cart_centre"]
+
+[[joint]]
+name = "x"
+link = "cart"
+damping = "b(1)"
+
+[[joint]]
+name = "theta"
+link = "pole"
+damping = "b(2)"
+drawn_at = "pi/6"                             # value of theta in the drawing
+
+[matlab]
+folder = "matlab"
+parameters = "pole_on_cart.m"
+gravity = "g_c"
+
+[matlab.compare]
+"cart.mass" = "mc"
+"pole.mass" = "mp"
+"pole.com" = "lc"
+"pole.inertia" = "Ip"
+"pole.size_y" = "L"
+
+[matlab.equations]
+inertia = "[mc+mp, mp*lc*cos(q(2)); mp*lc*cos(q(2)), Ip+mp*lc^2]"
+coriolis = "[-mp*lc*sin(q(2))*qd(2)^2; 0]"
+gravity = "[0; mp*g_c*lc*sin(q(2))]"
+
+[simulation]
+start = [0, 2.5]
+duration = 10

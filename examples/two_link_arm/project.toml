@@ -1,0 +1,47 @@
+# Two-link arm that falls from the horizontal.
+
+[cad]
+assembly = "two_link_arm.SLDASM"
+up = "y"                                    # axis of the drawing that points up
+pose_mates = ["Start_pose_q1_0", "Start_pose_q2_0"]   # only hold the drawn pose
+tip = "tool_tip"                            # part whose origin is the tool tip
+
+[[joint]]                                   # same order as q in the MATLAB files
+name = "q1"
+link = "upper_arm"                          # the link this joint moves
+damping = "B(1,1)"
+
+[[joint]]
+name = "q2"
+link = "lower_arm"
+damping = "B(2,2)"
+
+[matlab]
+folder = "matlab"
+parameters = "arm_parameters.m"
+gravity = "g_c"
+
+[matlab.compare]                            # what the drawing has = what MATLAB calls it
+"upper_arm.mass" = "m1"
+"upper_arm.length" = "l1"
+"upper_arm.com" = "lc1"
+"upper_arm.inertia" = "I1"
+"upper_arm.size_y" = "w1"
+"upper_arm.size_z" = "h1"
+"lower_arm.mass" = "m2"
+"lower_arm.length" = "l2"
+"lower_arm.com" = "lc2"
+"lower_arm.inertia" = "I2"
+"lower_arm.size_y" = "w2"
+"lower_arm.size_z" = "h2"
+
+[matlab.equations]                          # D(q) qdd + C(q, qd) qd + g(q) + damping = 0
+inertia = "inertia_matrix(q)"
+coriolis = "coriolis_matrix(q, qd) * qd"
+gravity = "gravity_vector(q)"
+tip = "tip_position(q)"
+tip_axes = "xy"
+
+[simulation]
+start = [0, 0]
+duration = 8

@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+dist/
+~$*
+# results; the examples keep only the saved reading of the drawing
+**/sw2mujoco_out/*
+!examples/*/sw2mujoco_out/cad.json
+!examples/*/sw2mujoco_out/meshes/

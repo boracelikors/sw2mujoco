@@ -1,0 +1,118 @@
+"""The project file (.toml): which drawing, which MATLAB files, and how they belong together."""
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .errors import ModelError
+
+EQUATIONS = ('inertia', 'coriolis', 'gravity', 'tip')
+QUANTITIES = ('mass', 'com', 'inertia', 'length', 'size_x', 'size_y', 'size_z')
+_ALLOWED = {
+    'project': {'cad', 'joint', 'matlab', 'simulation', 'checks'},
+    'cad': {'assembly', 'up', 'pose_mates', 'tip'},
+    'joint': {'name', 'link', 'damping', 'drawn_at', 'axis'},
+    'matlab': {'folder', 'parameters', 'stop_before', 'gravity', 'compare', 'equations'},
+    'equations': {*EQUATIONS, 'tip_axes'},
+    'simulation': {'start', 'duration'},
+    'checks': {'tolerance', 'swing_tolerance', 'poses'},
+}
+_UP = {'x': (1, 0, 0), 'y': (0, 1, 0), 'z': (0, 0, 1)}
+
+
+@dataclass
+class JointSetup:
+    name: str
+    link: str                                # the link this joint moves
+    damping: str = '0'                       # viscous friction, a MATLAB expression
+    drawn_at: str = '0'                      # value of the joint in the drawn pose
+    axis: str = '+'                          # '-' turns the positive direction round
+
+
+@dataclass
+class Project:
+    path: Path
+    assembly: Path
+    up: tuple
+    pose_mates: list
+    tip: str | None
+    joints: list
+    matlab: Path | None = None               # folder with the .m files
+    parameters: str | None = None
+    stop_before: str | None = None
+    gravity: str = '9.81'
+    compare: dict = field(default_factory=dict)      # 'link.quantity' -> MATLAB expression
+    equations: dict = field(default_factory=dict)    # name -> MATLAB expression in q, qd
+    tip_axes: str = 'xyz'
+    start: list | None = None
+    duration: float = 5.0
+    tolerance: float = 1e-3                  # relative, parameters and equations
+    swing_tolerance: float = 1e-3            # rad or m, joint positions during the swing
+    poses: int = 50
+
+    @property
+    def expressions(self):
+        """Every MATLAB expression that is a constant."""
+        out = [self.gravity, *self.compare.values()]
+        for j in self.joints:
+            out += [j.damping, j.drawn_at]
+        return list(dict.fromkeys(out))
+
+
+def load(path):
+    path = Path(path).resolve()
+    if not path.is_file():
+        raise ModelError(f'project file not found: {path}')
+    try:
+        data = tomllib.loads(path.read_text(encoding='utf-8'))
+    except tomllib.TOMLDecodeError as e:
+        raise ModelError(f'{path.name}: {e}') from None
+    _known(data, 'project')
+    cad, matlab = data.get('cad', {}), data.get('matlab', {})
+    sim, checks = data.get('simulation', {}), data.get('checks', {})
+    equations = dict(matlab.get('equations', {}))
+    for section, name in ((cad, 'cad'), (matlab, 'matlab'), (sim, 'simulation'),
+                          (checks, 'checks'), (equations, 'equations')):
+        _known(section, name)
+    if 'assembly' not in cad:
+        raise ModelError('the project file needs  [cad] assembly = "..."')
+    joints = []
+    for j in data.get('joint', []):
+        _known(j, 'joint')
+        if 'name' not in j or 'link' not in j:
+            raise ModelError('every [[joint]] needs a name and the link it moves')
+        joints.append(JointSetup(**{k: str(v) for k, v in j.items()}))
+        if joints[-1].axis not in ('+', '-'):
+            raise ModelError(f'joint {j["name"]}: axis must be "+" or "-"')
+    if not joints:
+        raise ModelError('the project file needs a [[joint]] for every joint')
+    for key in matlab.get('compare', {}):
+        if key.rpartition('.')[2] not in QUANTITIES:
+            raise ModelError(f'[matlab.compare] "{key}": use link.quantity with one of '
+                             f'{", ".join(QUANTITIES)}')
+    if equations and not {'inertia', 'coriolis', 'gravity'} <= set(equations):
+        raise ModelError('[matlab.equations] needs inertia, coriolis and gravity')
+    up = cad.get('up', 'z')
+    if up not in _UP:
+        raise ModelError('[cad] up must be "x", "y" or "z"')
+    if matlab and 'parameters' not in matlab:
+        raise ModelError('[matlab] needs  parameters = "file.m"')
+    start = sim.get('start')
+    if start is not None and len(start) != len(joints):
+        raise ModelError(f'[simulation] start needs {len(joints)} values, one per joint')
+    folder = path.parent
+    return Project(
+        path=path, assembly=folder / cad['assembly'], up=_UP[up],
+        pose_mates=list(cad.get('pose_mates', [])), tip=cad.get('tip'), joints=joints,
+        matlab=(folder / matlab.get('folder', '.')) if matlab else None,
+        parameters=matlab.get('parameters'), stop_before=matlab.get('stop_before'),
+        gravity=str(matlab.get('gravity', 9.81)),
+        compare={k: str(v) for k, v in matlab.get('compare', {}).items()},
+        tip_axes=equations.pop('tip_axes', 'xyz'), equations=equations,
+        start=start, duration=float(sim.get('duration', 5.0)), **checks)
+
+
+def _known(section, name):
+    extra = set(section) - _ALLOWED[name]
+    if extra:
+        raise ModelError(f'unknown setting in the project file: {", ".join(sorted(extra))} '
+                         f'({name} knows {", ".join(sorted(_ALLOWED[name]))})')

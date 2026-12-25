@@ -1,0 +1,989 @@
+{
+ "components": {
+  "base": {
+   "fixed": true,
+   "rotation": [
+    [
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "origin": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 0.0,
+   "com": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "inertia": [
+    [
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0
+    ]
+   ],
+   "volume": 0.0009005309649148737,
+   "mesh": "meshes/base.stl"
+  },
+  "elbow_joint": {
+   "fixed": false,
+   "rotation": [
+    [
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "origin": [
+    0.5,
+    0.0,
+    0.05
+   ],
+   "mass": 0.0,
+   "com": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "inertia": [
+    [
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0
+    ]
+   ],
+   "volume": 7.696902001294997e-05,
+   "mesh": "meshes/elbow_joint.stl"
+  },
+  "joint_cap-1": {
+   "fixed": false,
+   "rotation": [
+    [
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "origin": [
+    0.0,
+    0.0,
+    0.05
+   ],
+   "mass": 0.0,
+   "com": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "inertia": [
+    [
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0
+    ]
+   ],
+   "volume": 1.5707963267948967e-05,
+   "mesh": "meshes/joint_cap-1.stl"
+  },
+  "joint_cap-2": {
+   "fixed": false,
+   "rotation": [
+    [
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "origin": [
+    0.5,
+    0.0,
+    0.12
+   ],
+   "mass": 0.0,
+   "com": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "inertia": [
+    [
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0
+    ]
+   ],
+   "volume": 1.5707963267948967e-05,
+   "mesh": "meshes/joint_cap-2.stl"
+  },
+  "lower_arm": {
+   "fixed": false,
+   "rotation": [
+    [
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "origin": [
+    0.5,
+    0.0,
+    0.095
+   ],
+   "mass": 4.0,
+   "com": [
+    0.7,
+    0.0,
+    0.095
+   ],
+   "inertia": [
+    [
+     0.004166666666666658,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.054166666666666426,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.056666666666666754
+    ]
+   ],
+   "volume": 0.0020000000000000005,
+   "mesh": "meshes/lower_arm.stl"
+  },
+  "tool_tip": {
+   "fixed": false,
+   "rotation": [
+    [
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "origin": [
+    0.9,
+    0.0,
+    0.12
+   ],
+   "mass": 0.0,
+   "com": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "inertia": [
+    [
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0
+    ]
+   ],
+   "volume": 3.6191147369354436e-06,
+   "mesh": "meshes/tool_tip.stl"
+  },
+  "upper_arm": {
+   "fixed": false,
+   "rotation": [
+    [
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "origin": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mass": 5.0,
+   "com": [
+    0.25,
+    0.0,
+    0.0
+   ],
+   "inertia": [
+    [
+     0.02083333333333329,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.10833333333333323,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.12083333333333311
+    ]
+   ],
+   "volume": 0.010000000000000002,
+   "mesh": "meshes/upper_arm.stl"
+  }
+ },
+ "mates": [
+  {
+   "name": "Shoulder_hinge_q1",
+   "type": "coincident",
+   "limits": false,
+   "entities": [
+    {
+     "component": "base",
+     "kind": "line",
+     "point": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "component": "upper_arm",
+     "kind": "line",
+     "point": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Shoulder_no_sliding",
+   "type": "coincident",
+   "limits": false,
+   "entities": [
+    {
+     "component": "base",
+     "kind": "plane",
+     "point": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "component": "upper_arm",
+     "kind": "plane",
+     "point": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Elbow_hinge_q2",
+   "type": "coincident",
+   "limits": false,
+   "entities": [
+    {
+     "component": "upper_arm",
+     "kind": "line",
+     "point": [
+      0.5,
+      0.0,
+      0.0
+     ],
+     "direction": [
+      0.0,
+      -0.0,
+      1.0
+     ]
+    },
+    {
+     "component": "lower_arm",
+     "kind": "line",
+     "point": [
+      0.5,
+      0.0,
+      0.095
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Elbow_no_sliding",
+   "type": "distance",
+   "limits": false,
+   "entities": [
+    {
+     "component": "upper_arm",
+     "kind": "plane",
+     "point": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "component": "lower_arm",
+     "kind": "plane",
+     "point": [
+      0.5,
+      0.0,
+      0.095
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Shoulder_cap_axis",
+   "type": "coincident",
+   "limits": false,
+   "entities": [
+    {
+     "component": "upper_arm",
+     "kind": "line",
+     "point": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "component": "joint_cap-1",
+     "kind": "line",
+     "point": [
+      0.0,
+      0.0,
+      0.05
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Shoulder_cap_face",
+   "type": "distance",
+   "limits": false,
+   "entities": [
+    {
+     "component": "upper_arm",
+     "kind": "plane",
+     "point": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "component": "joint_cap-1",
+     "kind": "plane",
+     "point": [
+      0.0,
+      0.0,
+      0.05
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Shoulder_cap_turns_with_link",
+   "type": "coincident",
+   "limits": false,
+   "entities": [
+    {
+     "component": "upper_arm",
+     "kind": "plane",
+     "point": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "direction": [
+      0.0,
+      1.0,
+      0.0
+     ]
+    },
+    {
+     "component": "joint_cap-1",
+     "kind": "plane",
+     "point": [
+      0.0,
+      0.0,
+      0.05
+     ],
+     "direction": [
+      0.0,
+      1.0,
+      0.0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Elbow_joint_axis",
+   "type": "coincident",
+   "limits": false,
+   "entities": [
+    {
+     "component": "upper_arm",
+     "kind": "line",
+     "point": [
+      0.5,
+      0.0,
+      0.0
+     ],
+     "direction": [
+      0.0,
+      -0.0,
+      1.0
+     ]
+    },
+    {
+     "component": "elbow_joint",
+     "kind": "line",
+     "point": [
+      0.5,
+      0.0,
+      0.05
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Elbow_joint_face",
+   "type": "distance",
+   "limits": false,
+   "entities": [
+    {
+     "component": "upper_arm",
+     "kind": "plane",
+     "point": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "component": "elbow_joint",
+     "kind": "plane",
+     "point": [
+      0.5,
+      0.0,
+      0.05
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Elbow_joint_turns_with_link",
+   "type": "coincident",
+   "limits": false,
+   "entities": [
+    {
+     "component": "upper_arm",
+     "kind": "plane",
+     "point": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "direction": [
+      0.0,
+      1.0,
+      0.0
+     ]
+    },
+    {
+     "component": "elbow_joint",
+     "kind": "plane",
+     "point": [
+      0.5,
+      0.0,
+      0.05
+     ],
+     "direction": [
+      0.0,
+      1.0,
+      0.0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Elbow_cap_axis",
+   "type": "coincident",
+   "limits": false,
+   "entities": [
+    {
+     "component": "lower_arm",
+     "kind": "line",
+     "point": [
+      0.5,
+      0.0,
+      0.095
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "component": "joint_cap-2",
+     "kind": "line",
+     "point": [
+      0.5,
+      0.0,
+      0.12
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Elbow_cap_face",
+   "type": "distance",
+   "limits": false,
+   "entities": [
+    {
+     "component": "lower_arm",
+     "kind": "plane",
+     "point": [
+      0.5,
+      0.0,
+      0.095
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "component": "joint_cap-2",
+     "kind": "plane",
+     "point": [
+      0.5,
+      0.0,
+      0.12
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Elbow_cap_turns_with_link",
+   "type": "coincident",
+   "limits": false,
+   "entities": [
+    {
+     "component": "lower_arm",
+     "kind": "plane",
+     "point": [
+      0.5,
+      0.0,
+      0.095
+     ],
+     "direction": [
+      0.0,
+      1.0,
+      0.0
+     ]
+    },
+    {
+     "component": "joint_cap-2",
+     "kind": "plane",
+     "point": [
+      0.5,
+      0.0,
+      0.12
+     ],
+     "direction": [
+      0.0,
+      1.0,
+      0.0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Tool_tip_axis",
+   "type": "coincident",
+   "limits": false,
+   "entities": [
+    {
+     "component": "lower_arm",
+     "kind": "line",
+     "point": [
+      0.9,
+      0.0,
+      0.095
+     ],
+     "direction": [
+      0.0,
+      -0.0,
+      1.0
+     ]
+    },
+    {
+     "component": "tool_tip",
+     "kind": "line",
+     "point": [
+      0.9,
+      0.0,
+      0.12
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Tool_tip_face",
+   "type": "distance",
+   "limits": false,
+   "entities": [
+    {
+     "component": "lower_arm",
+     "kind": "plane",
+     "point": [
+      0.5,
+      0.0,
+      0.095
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "component": "tool_tip",
+     "kind": "plane",
+     "point": [
+      0.9,
+      0.0,
+      0.12
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Tool_tip_turns_with_link",
+   "type": "coincident",
+   "limits": false,
+   "entities": [
+    {
+     "component": "lower_arm",
+     "kind": "plane",
+     "point": [
+      0.5,
+      0.0,
+      0.095
+     ],
+     "direction": [
+      0.0,
+      1.0,
+      0.0
+     ]
+    },
+    {
+     "component": "tool_tip",
+     "kind": "plane",
+     "point": [
+      0.9,
+      0.0,
+      0.12
+     ],
+     "direction": [
+      0.0,
+      1.0,
+      0.0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Start_pose_q1_0",
+   "type": "coincident",
+   "limits": false,
+   "entities": [
+    {
+     "component": "base",
+     "kind": "plane",
+     "point": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "direction": [
+      0.0,
+      1.0,
+      0.0
+     ]
+    },
+    {
+     "component": "upper_arm",
+     "kind": "plane",
+     "point": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "direction": [
+      0.0,
+      1.0,
+      0.0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Start_pose_q2_0",
+   "type": "coincident",
+   "limits": false,
+   "entities": [
+    {
+     "component": "upper_arm",
+     "kind": "plane",
+     "point": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "direction": [
+      0.0,
+      1.0,
+      0.0
+     ]
+    },
+    {
+     "component": "lower_arm",
+     "kind": "plane",
+     "point": [
+      0.5,
+      0.0,
+      0.095
+     ],
+     "direction": [
+      0.0,
+      1.0,
+      0.0
+     ]
+    }
+   ]
+  }
+ ],
+ "unsaved": false,
+ "assembly": "two_link_arm.SLDASM",
+ "sha256": "6a33cef4203292ac517286c4b2f732281736d76895e5ad4d9460f39a97ef7a59"
+}
