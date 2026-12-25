@@ -17,13 +17,15 @@ sw2mujoco builds the robot from the drawing, compares it with your MATLAB files,
 model only if the two agree.
 
 ```mermaid
-flowchart LR
-    S["<b>SolidWorks</b><br>shape, mass, inertia, joints"] --> C{"Do they<br>agree?"}
-    M["<b>MATLAB</b><br>parameters, equations,<br>friction, controller"] --> C
-    C -- yes --> U["<b>robot.urdf</b><br>for ROS, MATLAB, MuJoCo"]
-    C -- yes --> X["<b>robot.xml</b><br>MuJoCo model, videos, plots"]
-    C -- no --> R["<b>report</b><br>which value is wrong"]
+flowchart TB
+    S["<b>SolidWorks</b><br>shape, mass,<br>inertia, joints"] --> C{"Do they<br>agree?"}
+    M["<b>MATLAB</b><br>equations,<br>controller"] --> C
+    C -- yes --> U["<b>robot.urdf</b><br>or <b>robot.xml</b>"]
+    C -- no --> R["<b>report</b><br>what is wrong"]
 ```
+
+`robot.urdf` is for ROS and many other programs. `robot.xml` is a finished MuJoCo simulation, with
+videos and plots.
 
 Why the check? A wrong model also moves, and it usually looks fine. You cannot see a link that is
 2 cm too long, a forgotten inertia term or a flipped sign in a video. Here the lower arm was made
