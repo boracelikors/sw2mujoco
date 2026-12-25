@@ -1,23 +1,66 @@
 # sw2mujoco
 
-**SolidWorks drawing + MATLAB files in. URDF or MuJoCo simulation out.** On the way the two are
-checked against each other: if a mass, a length, a term of an equation or the motion does not
-agree, it names the wrong one and writes no model.
+**Turns a SolidWorks robot into a URDF or a MuJoCo simulation, and checks it against your MATLAB
+equations first.**
 
-```text
-SolidWorks  shape, mass, inertia, joints ─┐             ┌─ sw2mujoco urdf    → robot.urdf
-                                          ├─ compare ───┤
-MATLAB      parameters, equations,        │             └─ sw2mujoco mujoco  → robot.xml,
-            friction, controller ─────────┘                                    videos, plots
-```
-
-| | Two-link arm | Cart with a pendulum |
-|---|---|---|
-| Free swing | ![Two-link arm falling](docs/two_link_arm.gif) | ![Cart with a swinging pendulum](docs/cart_pole.gif) |
-| With the controller | ![PD control lifts the arm](docs/two_link_arm_pd.gif) | ![The cart balances the pole upright](docs/cart_pole_balance.gif) |
+| Two-link arm, lifted by a PD controller | Cart that balances a pendulum |
+|---|---|
+| ![A two-link arm moves to its target](docs/two_link_arm_pd.gif) | ![A cart keeps the pole upright](docs/cart_pole_balance.gif) |
 
 Written by Bora Celikors for robotics coursework at **Sabancı University**. It is a student
 project, not an official product of the university.
+
+## What it does
+
+You have a robot as a drawing in SolidWorks and as equations in MATLAB. You want to simulate it.
+sw2mujoco builds the robot from the drawing, compares it with your MATLAB files, and gives you the
+model only if the two agree.
+
+```mermaid
+flowchart LR
+    S["<b>SolidWorks</b><br>shape, mass, inertia, joints"] --> C{"Do they<br>agree?"}
+    M["<b>MATLAB</b><br>parameters, equations,<br>friction, controller"] --> C
+    C -- yes --> U["<b>robot.urdf</b><br>for ROS, MATLAB, MuJoCo"]
+    C -- yes --> X["<b>robot.xml</b><br>MuJoCo model, videos, plots"]
+    C -- no --> R["<b>report</b><br>which value is wrong"]
+```
+
+Why the check? A wrong model also moves, and it usually looks fine. You cannot see a link that is
+2 cm too long, a forgotten inertia term or a flipped sign in a video. Here the lower arm was made
+2 cm longer in SolidWorks, and nothing else was changed. The first number is from MATLAB, the second
+from the drawing:
+
+```text
+  ok    upper_arm.mass = m1                                   5            5   error 0.0e+00
+  WRONG lower_arm.mass = m2                                   4          4.2   error 5.0e-02   kg
+  WRONG lower_arm.length = l2                               0.4         0.42   error 5.0e-02   m
+FAILED
+```
+
+## How it works
+
+1. **Read the drawing.** Through the SolidWorks API it takes the shape, mass, centre of mass and
+   inertia of every part, and the mates between the parts. The drawing is not changed.
+2. **Find the joints.** Every mate takes away some freedom of movement. What is left between two
+   parts is computed with linear algebra: nothing left means one solid link, one rotation is a
+   hinge, one translation is a slider.
+3. **Write the model.** Links, joints and masses go into a URDF or into MuJoCo's own format. Gravity
+   and friction come from your MATLAB file, because a drawing does not contain them.
+4. **Compare it with MATLAB.** The file that was just written is loaded in MuJoCo and has to pass
+   up to four checks:
+
+   | Check | From the drawing | From your MATLAB files |
+   |---|---|---|
+   | Parameters | mass, length, centre of mass, inertia | your variables |
+   | Equations | what MuJoCo computes at 50 random poses | D(q), C(q, q̇)q̇, g(q), tip position |
+   | Free motion | MuJoCo simulation | your equations, integrated |
+   | Controller | your controller drives the MuJoCo model | your controller with your equations |
+
+5. **Keep it or refuse it.** If a check fails, there is no model, only a report with the wrong line.
+
+MuJoCo works out the motion from the parts and joints alone and never sees your equations. So the
+comparison tests both: the drawing and what you derived by hand. In the two examples the motions
+differ by less than 10⁻¹⁰ rad or m.
 
 ## Install
 
@@ -31,157 +74,74 @@ pip install .
 
 ## Use
 
-Open SolidWorks, then go to the folder of your robot.
+Open SolidWorks and try an example. It takes about a minute:
 
-**1. Start a project.** This reads the drawing, finds the joints and writes a `project.toml`:
+```powershell
+sw2mujoco mujoco examples/two_link_arm
+```
+
+For your own robot, go to its folder.
+
+**1. Start.** This reads the drawing and writes a `project.toml`, which says what is what in the
+drawing and in MATLAB:
 
 ```powershell
 sw2mujoco new my_robot.SLDASM my_parameters.m
 ```
 
-Most of the file is filled in already, also which MATLAB variable is which mass or length. Where
-that is not clear there is a `"?"`, with the number from the drawing next to it:
+**2. Complete `project.toml`.** Most names are found by their values. Where that is not clear there
+is a `"?"` for you to answer. To have equations and a controller checked, add them here as well.
 
 ```toml
 "upper_arm.mass" = "m1"           # 5 kg in the drawing
 "lower_arm.com" = "?"             # 0.2 m in the drawing; it could be w1 or lc2
 ```
 
-**2. Answer the `"?"`**, and add your equations and your controller if you have them. Everything
-that can be in the file: [docs/project_file.md](docs/project_file.md).
+**3. Take what you need:**
 
-**3. Take what you need**, one of them or both:
+| Command | Result |
+|---|---|
+| `sw2mujoco urdf` | `robot.urdf`, meshes, report |
+| `sw2mujoco mujoco` | `robot.xml`, meshes, videos, plots, data, report |
+| `sw2mujoco view` | opens the model in the MuJoCo viewer |
 
-| Command | You get | In `sw2mujoco_out/` |
-|---|---|---|
-| `sw2mujoco urdf` | the robot for ROS, MATLAB, MuJoCo and others | `urdf/`: `robot.urdf`, meshes, report |
-| `sw2mujoco mujoco` | the finished simulation | `mujoco/`: `robot.xml`, meshes, videos, plots, data, report |
+The results are in `sw2mujoco_out`, in one folder for each format.
 
-Each folder is complete, so you can move it or send it. `sw2mujoco view` opens the result in the
-MuJoCo viewer.
+**Which one?** A URDF only describes the robot, and many programs can read it. `robot.xml` also has
+the motors and the settings of the simulation, but only MuJoCo reads it. Take the URDF for ROS, and
+`robot.xml` if you stay in MuJoCo.
 
-To try it without a drawing of your own:
-
-```powershell
-sw2mujoco mujoco examples/two_link_arm
-```
-
-### URDF or MuJoCo?
-
-MuJoCo is a simulator. A URDF is a file that describes a robot, and many programs read it. MuJoCo
-has its own format too, MJCF, and that is what `robot.xml` is.
-
-| | `robot.urdf` | `robot.xml` |
-|---|---|---|
-| Links, joints, masses, inertias, shapes, joint friction | yes | yes |
-| Motors, gravity, time step, light | no, a URDF has no place for them ¹ | yes |
-| Opens in | ROS, MATLAB, MuJoCo and many others | MuJoCo |
-
-¹ Gravity and time step are in an extra element that only MuJoCo reads.
-
-For a ROS package, `sw2mujoco urdf --package my_robot` writes the mesh paths as
-`package://my_robot/meshes/...`. With `--collision` the meshes are used as collision shapes as well.
-
-## Why check?
-
-In a robotics course the same mechanism often exists three times: as a CAD drawing, as equations
-derived by hand in MATLAB, and as a simulation. Converters take you from the drawing to the
-simulation, but a wrong model also moves, and it usually looks fine. A 2 cm longer link, a
-forgotten inertia term or a flipped sign is invisible in a video.
-
-MuJoCo works out the motion from the parts and joints alone. It never sees your equations. So the
-two are independent, and comparing them tests both: the drawing **and** the hand derivation.
-
-| Check | Drawing side | MATLAB side |
-|---|---|---|
-| Parameters | mass, length, centre of mass, inertia from SolidWorks | your variables |
-| Equations | MuJoCo at 50 random poses and speeds | your D(q), C(q, q̇)q̇, g(q) and tip position |
-| Free swing | MuJoCo simulation, and its energy balance | your equations, integrated |
-| Controller | your MATLAB code drives the model in MuJoCo | the same code with your equations |
-
-The checks use the written file itself, `robot.urdf` or `robot.xml`. If one fails, the program stops
-with exit code 1 and leaves only the report.
-
-### When something is wrong
-
-The lower arm of the example was made 2 cm longer in SolidWorks, and nothing else was changed:
-
-```text
-Parameters: the drawing against the MATLAB file
-  ok    upper_arm.mass = m1                                   5            5   error 0.0e+00
-  ...
-  WRONG lower_arm.mass = m2                                   4          4.2   error 5.0e-02   kg
-  WRONG lower_arm.length = l2                               0.4         0.42   error 5.0e-02   m
-  WRONG lower_arm.com = lc2                                 0.2         0.21   error 5.0e-02   m
-  WRONG lower_arm.inertia = I2                        0.0566667      0.06524   error 1.5e-01   kg m²
-  ...
-FAILED
-```
-
-If the drawing is right and one equation is wrong, only that equation is marked, with the matrix
-entry and the pose where the difference is largest.
-
-### When everything agrees
-
-The two-link arm, with MATLAB in the left column and MuJoCo in the right one:
-
-```text
-Equations: MuJoCo against the MATLAB functions
-  ok    inertia = inertia_matrix(q)                    0.216667     0.216667   error 1.6e-13
-  ok    coriolis = coriolis_matrix(q, qd) * qd          0.24235      0.24235   error 2.1e-15
-  ok    gravity = gravity_vector(q)                     4.50849      4.50849   error 9.1e-16
-  ok    tip = tip_position(q)                          0.779034     0.779034   error 7.4e-16
-...
-Motion: with the controller
-  ok    q1, largest difference                         0.378062     0.378062   error 1.7e-14
-  ok    q2, largest difference                        0.0715058    0.0715058   error 1.3e-14
-  ok    work of the q1 motor                            44.1259      44.1259   error 1.9e-14
-  ok    work of the q2 motor                             7.5974       7.5974   error 8.2e-15
-  ok    energy lost + motor work = friction work        16.5316      16.5316   error 2.5e-11
-
-PASSED
-```
-
-The cart that balances the pole, positions on the left and motor force on the right:
-
-![MuJoCo and the MATLAB equations give the same curves](docs/cart_pole_balance.png)
+All settings, options and results in detail: **[the guide](docs/guide.md)**.
 
 ## What is different from other tools
+
+Other tools convert the drawing. This one also tells you whether the result is right.
 
 | | [sw2robot](https://github.com/jsk-ros-pkg/solidworks_urdf_exporter2) | [solidworks_urdf_exporter](https://github.com/ros/solidworks_urdf_exporter) | sw2mujoco |
 |---|---|---|---|
 | Output | URDF, ROS packages, MuJoCo | URDF, ROS package | URDF, MuJoCo |
-| Links and joints | found from the mates | link tree set up by hand, joint axes can be generated | found from the mates |
-| Compares mass, length, centre of mass and inertia with your MATLAB file | no | no | **yes** |
-| Compares D(q), C(q, q̇)q̇, g(q) and forward kinematics with your MATLAB functions | no | no | **yes** |
-| Compares the simulated motion with your equations, and checks the energy balance | no | no | **yes** |
-| Runs your MATLAB controller on the model and compares that motion too | no | no | **yes** |
-| Refuses to write a model that fails | no | no | **yes** |
-| Graphical editor | yes, in the browser | yes, inside SolidWorks | no |
-| Coupled joints, simplified collision shapes, servo motors, complete ROS packages | yes | partly | no |
-| Works without SolidWorks | yes, after reading or from STEP | no | only from a saved reading |
+| Finds links and joints from the mates | yes | partly, link tree by hand | yes |
+| Compares masses, lengths and inertias with MATLAB | no | no | **yes** |
+| Compares your equations of motion | no | no | **yes** |
+| Compares the simulated motion | no | no | **yes** |
+| Tests your MATLAB controller on the model | no | no | **yes** |
+| Refuses to write a wrong model | no | no | **yes** |
+| Graphical editor | yes | yes | no |
+| Complete ROS packages, simplified collision shapes, servo motors | yes | partly | no |
 
 The columns about the other tools come from their documentation (sw2robot 0.5.25 and
-solidworks_urdf_exporter 1.6.1, looked up in December 2026); I have not run them. If you only need
-a converter with an editor, sw2robot does more. If you have equations and want to know whether they
-describe your drawing, use this one.
+solidworks_urdf_exporter 1.6.1, December 2026); I have not run them. If you only need a converter
+with an editor, sw2robot does more.
 
 ## Limits
 
-- Hinges and sliders in an open chain or tree. Closed loops (four-bar linkages, parallel robots),
-  gears, cams and screws are refused with a message.
-- Wrong mates give wrong joints. The comparison shows it, but only for what you compare.
-- Gravity and friction exist only in the MATLAB file. A wrong value there is used on both sides,
-  and no comparison can find it. Friction is viscous.
-- The checks know no contacts and no joint limits, because your equations do not either. Limits
-  that you give are written into the model, and you get a warning if the motion leaves them.
-- Motors are ideal. In the URDF, effort and velocity limits are 1000000, which means "no limit".
-- Equations have to be given as D, C q̇ and g. A single function for `ode45`, or a Simulink model,
-  cannot be read.
-- Flexible subassemblies have to be made rigid or dissolved.
-- Tested with SolidWorks 2027 (Student Edition), MATLAB R2024b, MuJoCo 4.2 and Python 3.13 on
-  Windows 11. The URDF was also read by MATLAB's `importrobot` and by yourdfpy. I have not tried
-  it in ROS itself.
+- Only hinges and sliders, in an open chain or tree. No closed loops, gears or cams.
+- Gravity and friction exist only in MATLAB, so a wrong value there cannot be found.
+- The simulation has no contacts, and it ignores joint limits.
+- Equations have to be given as D, C q̇ and g. A single `ode45` function or a Simulink model cannot
+  be read.
+- Tested on Windows 11 with SolidWorks 2027 Student, MATLAB R2024b, MuJoCo 4.2 and Python 3.13. The
+  URDF was also read by MATLAB's `importrobot` and by yourdfpy, but not yet tried in ROS.
 
 ## Tests
 
@@ -190,10 +150,9 @@ pip install -e ".[test]"
 pytest
 ```
 
-The tests build the examples and random robots in both formats, compare them with textbook equations
-and with MATLAB's own URDF reader, and then break things on purpose: a wrong mass, a missing term, a
-wrong sign, a changed drawing, a controller that fails. Each mistake must be found, and in the right
-line. Tests that need MATLAB or SolidWorks are skipped where these are missing.
+They compare both formats with textbook equations and with MATLAB's own URDF reader, and then break
+things on purpose: every mistake has to be found, in the right line. Tests that need MATLAB or
+SolidWorks are skipped where these are missing.
 
 ## Licence
 

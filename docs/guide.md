@@ -1,10 +1,17 @@
-# The project file
+# Guide
 
-`project.toml` says which name in the drawing is which variable in MATLAB. `sw2mujoco new` writes
-the first version. Complete examples: [two_link_arm](../examples/two_link_arm/project.toml),
-[cart_pole](../examples/cart_pole/project.toml).
+The [README](../README.md) says what sw2mujoco does and how it works. This page has the details.
 
-## Before you start: the drawing
+- [The drawing](#the-drawing)
+- [The project file](#the-project-file)
+- [What can be compared](#what-can-be-compared)
+- [Your controller](#your-controller)
+- [The results](#the-results)
+- [URDF options](#urdf-options)
+- [Without MATLAB or SolidWorks](#without-matlab-or-solidworks)
+- [Limits in detail](#limits-in-detail)
+
+## The drawing
 
 - Fix the base.
 - Use ordinary mates, for example concentric and coincident for a hinge.
@@ -14,7 +21,11 @@ the first version. Complete examples: [two_link_arm](../examples/two_link_arm/pr
 
 The file is never changed.
 
-## Every setting
+## The project file
+
+`project.toml` says which name in the drawing is which variable in MATLAB. `sw2mujoco new` writes
+the first version. Complete examples: [two_link_arm](../examples/two_link_arm/project.toml),
+[cart_pole](../examples/cart_pole/project.toml).
 
 ```toml
 [cad]
@@ -62,7 +73,9 @@ duration = 8
 The equations can be functions or plain expressions, as in the cart_pole example. Your MATLAB files
 are run in a temporary copy and are not changed.
 
-## What can be compared for a link
+## What can be compared
+
+For every link, under `[matlab.compare]`:
 
 | Name | Meaning |
 |---|---|
@@ -99,6 +112,59 @@ What this check tells you: your controller works on the model made from the draw
 the equations it was designed with. What it does not tell you: whether it is a good controller.
 Both sides run the same code, so a mistake in it is the same on both sides.
 
+## The results
+
+Everything is in `sw2mujoco_out`, next to the project file. The folders `urdf` and `mujoco` are
+complete, so you can move them or send them.
+
+| File | Content |
+|---|---|
+| `urdf/robot.urdf`, `mujoco/robot.xml` | the model; it exists only if no check failed |
+| `meshes/` | the shapes of the parts |
+| `report.md` | joints, links and every comparison |
+| `swing.mp4`, `swing.png`, `swing.csv` | the free motion (only `mujoco`) |
+| `controlled.mp4`, `controlled.png`, `controlled.csv` | the motion with your controller (only `mujoco`) |
+| `drawing/` | what was read from SolidWorks |
+
+The free motion of the two examples:
+
+| Two-link arm | Cart with a pendulum |
+|---|---|
+| ![Two-link arm falling](two_link_arm.gif) | ![Cart with a swinging pendulum](cart_pole.gif) |
+
+A plot, here `controlled.png` of the cart that balances the pole: positions on the left, motor force
+on the right. The wide line is MATLAB, the thin one MuJoCo.
+
+![MuJoCo and the MATLAB equations give the same curves](cart_pole_balance.png)
+
+The report of the two-link arm, with MATLAB in the left column and MuJoCo in the right one:
+
+```text
+Equations: MuJoCo against the MATLAB functions
+  ok    inertia = inertia_matrix(q)                    0.216667     0.216667   error 1.6e-13
+  ok    coriolis = coriolis_matrix(q, qd) * qd          0.24235      0.24235   error 2.1e-15
+  ok    gravity = gravity_vector(q)                     4.50849      4.50849   error 9.1e-16
+  ok    tip = tip_position(q)                          0.779034     0.779034   error 7.4e-16
+
+Motion: the free swing
+  ok    q1, largest difference                         -1.78425     -1.78425   error 1.1e-13
+  ok    q2, largest difference                       -0.0260958   -0.0260958   error 4.8e-14
+  ok    energy lost = work of the joint friction        39.7305      39.7305   error 3.8e-11
+```
+
+The numbers are the ones where the difference is largest; for energy and work, those at the end. If
+one equation is wrong, only that equation is marked, with the matrix entry and the pose. In a script, use the exit code: 0 passed,
+1 a check failed, 2 something in the files has to be fixed first.
+
+## URDF options
+
+- `--package my_robot` writes the mesh paths as `package://my_robot/meshes/...`, for a ROS package.
+- `--collision` uses the meshes as collision shapes as well.
+
+A URDF has no place for motors, gravity and the time step. Gravity and time step are in an extra
+element that only MuJoCo reads. Every joint has the effort and velocity limit 1000000, which means
+"no limit"; put in the numbers of your motors if you have them.
+
 ## Without MATLAB or SolidWorks
 
 - `--no-cad` uses the last reading of the drawing. The examples contain one, so they run without
@@ -107,3 +173,15 @@ Both sides run the same code, so a mistake in it is the same on both sides.
   file. It understands numbers, arithmetic and matrices, and refuses anything else instead of
   guessing. The equations and the controller cannot be checked then, and the result says so:
   `PASSED, but not everything was checked`.
+
+## Limits in detail
+
+- Closed loops (four-bar linkages, parallel robots), gears, cams and screws are refused with a
+  message. Flexible subassemblies have to be made rigid or dissolved.
+- Wrong mates give wrong joints. The comparison shows it, but only for what you compare.
+- Gravity and friction exist only in the MATLAB file. A wrong value there is used on both sides,
+  and no comparison can find it. Friction is viscous.
+- The checks know no contacts and no joint limits, because your equations do not either. `limits`
+  are written into the model, and you get a warning if the motion leaves them.
+- Motors are ideal: the torque of the controller acts on the joint directly. Limits, gears and
+  delays have to be in your controller code.

@@ -51,7 +51,7 @@ class Robot:
                 shutil.copyfile(self.folder / part['mesh'], folder / part['mesh'])
 
     def quantity(self, link, what):
-        """One number of a link as the drawing has it: see docs/project_file.md."""
+        """One number of a link as the drawing has it: see docs/guide.md."""
         if link not in self.links or link == GROUND:
             raise ModelError(f'no link "{link}"; the drawing has '
                              f'{", ".join(n for n in self.links if n != GROUND)}')
