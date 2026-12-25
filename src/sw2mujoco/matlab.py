@@ -1,7 +1,8 @@
 """Get parameters and equations out of the user's own MATLAB files.
 
 With MATLAB installed, MATLAB itself runs the files: the parameters, the equations of motion at
-random poses, and a simulation with those equations. Nothing is re-typed or translated.
+random poses, and simulations with those equations. The user's controller also runs in MATLAB,
+even when it moves the MuJoCo model. Nothing is re-typed or translated.
 
 Without MATLAB, a small reader understands plain parameter files (numbers, + - * / ^, matrices).
 Then only the parameters can be compared, and the report says that the equations were not checked.
@@ -9,6 +10,7 @@ Then only the parameters can be compared, and the report says that the equations
 import ast
 import re
 import shutil
+import socket
 import subprocess
 import tempfile
 from dataclasses import dataclass, field
@@ -17,8 +19,7 @@ from pathlib import Path
 import numpy as np
 
 from .errors import ModelError
-
-STEP = 0.001                                 # s, same step as the MuJoCo model
+from .project import STEP
 
 
 @dataclass
@@ -27,6 +28,9 @@ class MatlabResult:
     values: dict                             # expression -> array
     equations: dict = field(default_factory=dict)    # name -> (poses, rows, columns)
     swing: np.ndarray | None = None          # (samples, joints), every 10th step
+    controlled: np.ndarray | None = None     # the same with the controller
+    torque: np.ndarray | None = None         # of the controller, at the same samples
+    work: np.ndarray | None = None           # done by each motor so far, J
     version: str = ''
 
     def number(self, expression):
@@ -68,26 +72,37 @@ def _read(path):
 
 # ---------- MATLAB itself ----------
 
-def run(project, q, qd, start):
-    """Run the project's MATLAB files at the poses q, qd (poses x joints) and simulate a swing."""
-    n = len(project.joints)
+def run(project, q, qd):
+    """Run the project's MATLAB files at the poses q, qd (poses x joints) and simulate the motions."""
     with tempfile.TemporaryDirectory(prefix='sw2mujoco_') as work:
         work = Path(work)
-        for path in sorted(project.matlab.iterdir()):
-            if path.name.endswith(('.m', '.m.txt')):                 # originals stay untouched
-                (work / path.name.removesuffix('.txt')).write_bytes(path.read_bytes())
-        (work / 'sw2mj_parameters.m').write_text(parameter_text(project), encoding='utf-8')
-        (work / 'sw2mj_main.m').write_text(_script(project, n, q, qd, start), encoding='utf-8')
-        done = subprocess.run([shutil.which('matlab'), '-batch', 'sw2mj_main'], cwd=work,
-                              capture_output=True, text=True, errors='replace')
+        _prepare(project, work, _script(project, q, qd))
+        done = subprocess.run(_command(), cwd=work, capture_output=True, text=True, errors='replace')
         out = work / 'sw2mj_out.txt'
         if done.returncode or not out.is_file():
-            lines = (done.stdout + done.stderr).strip().splitlines()[-15:]
-            raise ModelError('MATLAB stopped with an error:\n  ' + '\n  '.join(lines))
+            raise _stopped(done.stdout + done.stderr)
         return _parse(project, out.read_text())
 
 
-def _script(project, n, q, qd, start):
+def _command():
+    return [shutil.which('matlab'), '-batch', 'sw2mj_main']
+
+
+def _prepare(project, work, script):
+    """Copy the user's files, so that the originals stay untouched, and add ours."""
+    for path in sorted(project.matlab.iterdir()):
+        if path.name.endswith(('.m', '.m.txt')):
+            (work / path.name.removesuffix('.txt')).write_bytes(path.read_bytes())
+    (work / 'sw2mj_parameters.m').write_text(parameter_text(project), encoding='utf-8')
+    (work / 'sw2mj_main.m').write_text(script, encoding='utf-8')
+
+
+def _stopped(output):
+    lines = output.strip().splitlines()[-15:]
+    return ModelError('MATLAB stopped with an error:\n  ' + '\n  '.join(lines))
+
+
+def _script(project, q, qd):
     def matrix(a):
         return '[' + '; '.join(' '.join(f'{x:.17g}' for x in row) for row in np.atleast_2d(a)) + ']'
 
@@ -101,31 +116,56 @@ def _script(project, n, q, qd, start):
         s += [f'sw2mj_Q = {matrix(q.T)};', f'sw2mj_QD = {matrix(qd.T)};',
               f'for sw2mj_k = 1:{len(q)}', '  q = sw2mj_Q(:, sw2mj_k); qd = sw2mj_QD(:, sw2mj_k);']
         s += [f"  sw2mj_put(sprintf('{name}:%d', sw2mj_k-1), {e});" for name, e in eq.items()]
-        damping = '; '.join(j.damping for j in project.joints)
-        begin = '; '.join(x if isinstance(x, str) else f'{x:.17g}' for x in start)
-        s += ['end',
-              # simulation with the user's equations, 4th-order Runge-Kutta
-              f'sw2mj_x = [{begin}; zeros({n}, 1)]; sw2mj_h = {STEP};',
-              f'sw2mj_B = [{damping}]; sw2mj_K = zeros({2 * n}, 4); sw2mj_w = [0 .5 .5 1];',
-              f'for sw2mj_i = 0:{round(project.duration / STEP)}',
-              "  if mod(sw2mj_i, 10) == 0, sw2mj_put('swing', "
-              f"sw2mj_x(1:{n})'); end",
-              '  for sw2mj_s = 1:4',
-              '    sw2mj_y = sw2mj_x;',
-              '    if sw2mj_s > 1, sw2mj_y = sw2mj_x + '
-              'sw2mj_h * sw2mj_w(sw2mj_s) * sw2mj_K(:, sw2mj_s-1); end',
-              f'    q = sw2mj_y(1:{n}); qd = sw2mj_y({n + 1}:end);',
-              f'    sw2mj_r = -sw2mj_B .* qd - reshape({eq["gravity"]}, [], 1) '
-              f'- reshape({eq["coriolis"]}, [], 1);',
-              f'    sw2mj_K(:, sw2mj_s) = [qd; ({eq["inertia"]}) \\ sw2mj_r];',
-              '  end',
-              '  sw2mj_x = sw2mj_x + sw2mj_h / 6 * (sw2mj_K * [1; 2; 2; 1]);',
-              'end']
+        s += ['end', *_motion(project, 'swing', project.start, project.duration)]
+        if project.controller:
+            s += _motion(project, 'controlled', project.controller.start,
+                         project.controller.duration, project.controller)
     return '\n'.join([*s, 'fclose(sw2mj_f);', ''])
 
 
+def _motion(project, name, start, duration, controller=None):
+    """MATLAB code of a simulation with the user's equations, 4th-order Runge-Kutta."""
+    n, eq = len(project.joints), project.equations
+    damping = '; '.join(f'({j.damping})' for j in project.joints)
+    # without a start the motion begins in the drawn pose, which only MATLAB can evaluate
+    begin = '; '.join([f'{x:.17g}' for x in start] if start else
+                      [f'({j.drawn_at})' for j in project.joints])
+    s = [f'sw2mj_x = [{begin}; zeros({n}, 1)]; sw2mj_h = {STEP}; sw2mj_W = zeros({n}, 1);',
+         f'sw2mj_B = [{damping}]; sw2mj_K = zeros({2 * n}, 4); sw2mj_w = [0 .5 .5 1];',
+         f'sw2mj_u = zeros({n}, 1);', f'for sw2mj_i = 0:{round(duration / STEP)}']
+    if controller:
+        s += [f'  if mod(sw2mj_i, {round(controller.sample_time / STEP)}) == 0',
+              f'    t = sw2mj_i * sw2mj_h; q = sw2mj_x(1:{n}); qd = sw2mj_x({n + 1}:end);',
+              *_torque(controller, n), '  end']
+    return s + [
+        f"  if mod(sw2mj_i, 10) == 0, sw2mj_put('{name}', "
+        f"[sw2mj_x(1:{n})'; sw2mj_u'; sw2mj_W']); end",
+        '  for sw2mj_s = 1:4',
+        '    sw2mj_y = sw2mj_x;',
+        '    if sw2mj_s > 1, sw2mj_y = sw2mj_x + '
+        'sw2mj_h * sw2mj_w(sw2mj_s) * sw2mj_K(:, sw2mj_s-1); end',
+        f'    q = sw2mj_y(1:{n}); qd = sw2mj_y({n + 1}:end);',
+        f'    sw2mj_r = sw2mj_u - sw2mj_B .* qd - reshape({eq["gravity"]}, [], 1) '
+        f'- reshape({eq["coriolis"]}, [], 1);',
+        f'    sw2mj_K(:, sw2mj_s) = [qd; ({eq["inertia"]}) \\ sw2mj_r];',
+        '  end',
+        '  sw2mj_y = sw2mj_x; sw2mj_x = sw2mj_x + sw2mj_h / 6 * (sw2mj_K * [1; 2; 2; 1]);',
+        f'  sw2mj_W = sw2mj_W + sw2mj_u .* (sw2mj_x(1:{n}) - sw2mj_y(1:{n}));',
+        'end']
+
+
+def _torque(controller, n):
+    """MATLAB code: torque sw2mj_u of the user's controller at t, q, qd."""
+    return [f'sw2mj_u = reshape(double({controller.torque}), [], 1);',
+            f"if numel(sw2mj_u) ~= {n}, error('the controller must return {n} value(s), one per "
+            "joint, but it returned %d', numel(sw2mj_u)); end",
+            "if ~all(isfinite(sw2mj_u)), error('the controller returned %s at t = %g s', "
+            "mat2str(sw2mj_u', 4), t); end"]
+
+
 def _parse(project, text):
-    values, equations, swing, version = {}, {}, [], ''
+    values, equations, version = {}, {}, ''
+    motions = dict(swing=[], controlled=[])
     for line in text.splitlines():
         name, *rest = line.split(' ')
         if name == 'version':
@@ -136,12 +176,102 @@ def _parse(project, text):
         key, _, index = name.partition(':')
         if key == 'value':
             values[project.expressions[int(index)]] = array
-        elif key == 'swing':
-            swing.append(array[0])
+        elif key in motions:
+            motions[key].append(array)       # rows: position, torque, work
         else:
             equations.setdefault(key, []).append(array)
-    return MatlabResult('MATLAB', values, {k: np.array(v) for k, v in equations.items()},
-                        np.array(swing) if swing else None, version)
+    out = MatlabResult('MATLAB', values, {k: np.array(v) for k, v in equations.items()},
+                       version=version)
+    if motions['swing']:
+        out.swing = np.array(motions['swing'])[:, 0]
+    if motions['controlled']:
+        out.controlled, out.torque, out.work = np.array(motions['controlled']).swapaxes(0, 1)
+    return out
+
+
+class LiveController:
+    """The user's controller, running in MATLAB while MuJoCo simulates: torque = live(t, q, qd).
+
+    It is a new MATLAB process, so a controller with memory (persistent or global variables) starts
+    from the beginning, as in the MATLAB simulation. The two talk through a local socket. MATLAB's
+    end of it is a Java socket, because tcpclient needs 30 ms for every answer and Java 0.2 ms.
+    """
+
+    def __init__(self, project):
+        self.project, self.n = project, len(project.joints)
+
+    def __enter__(self):
+        self.folder = tempfile.TemporaryDirectory(prefix='sw2mujoco_', ignore_cleanup_errors=True)
+        work = Path(self.folder.name)
+        self.connection = self.process = None
+        # a file, not a pipe: a controller that prints at every step would fill a pipe and stop
+        self.log = open(work / 'sw2mj_log.txt', 'wb')
+        try:
+            with socket.create_server(('127.0.0.1', 0)) as server:
+                _prepare(self.project, work, self._script(server.getsockname()[1]))
+                self.process = subprocess.Popen(_command(), cwd=work, stdout=self.log,
+                                                stderr=subprocess.STDOUT)
+                server.settimeout(0.5)
+                while self.connection is None:
+                    try:
+                        self.connection = server.accept()[0]
+                    except TimeoutError:
+                        if self.process.poll() is not None:
+                            raise _stopped(self._output()) from None
+            self.connection.settimeout(None)
+            self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except BaseException:
+            self.__exit__()
+            raise
+        return self
+
+    def _script(self, port):
+        n = self.n
+        return '\n'.join([
+            "if ~usejava('jvm'), error('the controller check needs a MATLAB with Java'); end",
+            "evalc('sw2mj_parameters');",
+            f'sw2mj_s = java.net.Socket("127.0.0.1", {port}); sw2mj_s.setTcpNoDelay(true);',
+            'sw2mj_in = java.io.DataInputStream(java.io.BufferedInputStream(sw2mj_s.getInputStream()));',
+            'sw2mj_out = java.io.DataOutputStream(java.io.BufferedOutputStream('
+            'sw2mj_s.getOutputStream()));',
+            'while true',
+            f'  sw2mj_v = zeros({2 * n + 1}, 1);',
+            f'  for sw2mj_i = 1:{2 * n + 1}, sw2mj_v(sw2mj_i) = sw2mj_in.readDouble(); end',
+            '  if isnan(sw2mj_v(1)), break, end',
+            f'  t = sw2mj_v(1); q = sw2mj_v(2:{n + 1}); qd = sw2mj_v({n + 2}:end);',
+            *_torque(self.project.controller, n),
+            f'  for sw2mj_i = 1:{n}, sw2mj_out.writeDouble(sw2mj_u(sw2mj_i)); end',
+            '  sw2mj_out.flush();',
+            'end', ''])
+
+    def __call__(self, t, q, qd):
+        try:
+            self.connection.sendall(np.concatenate([[t], q, qd]).astype('>f8').tobytes())
+            answer = self.connection.recv(8 * self.n, socket.MSG_WAITALL)
+        except OSError:
+            answer = b''
+        if len(answer) < 8 * self.n:         # MATLAB has stopped; its message says why
+            self.process.wait()
+            raise _stopped(self._output())
+        return np.frombuffer(answer, '>f8').astype(float)
+
+    def _output(self):
+        return Path(self.log.name).read_text(errors='replace')
+
+    def __exit__(self, *_):
+        if self.connection is not None:
+            try:
+                self.connection.sendall(np.full(2 * self.n + 1, np.nan).astype('>f8').tobytes())
+            except OSError:
+                pass                         # MATLAB has already stopped
+            self.connection.close()
+        if self.process is not None:
+            try:
+                self.process.wait(30)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+        self.log.close()
+        self.folder.cleanup()
 
 
 # ---------- without MATLAB ----------

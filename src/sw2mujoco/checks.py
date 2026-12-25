@@ -130,21 +130,50 @@ def mujoco_terms(robot, model, addresses, q, qd):
 def swing(project, result, matlab):
     """The free motion: MuJoCo against the user's equations, and the energy balance."""
     check = Check('Motion: the free swing', [])
-    names = [j.name for j in project.joints]
     if matlab is not None and matlab.swing is not None:
-        gap = np.abs(result.q[::10] - matlab.swing)
-        gap = np.where(np.isfinite(gap), gap, np.inf)
-        for i, name in enumerate(names):
-            k = int(np.argmax(gap[:, i]))
-            error = float(gap[k, i])
-            check.rows.append(Row(f'{name}, largest difference', float(matlab.swing[k, i]),
-                                  float(result.q[::10][k, i]), error,
-                                  error <= project.swing_tolerance,
-                                  f'at t = {k * 10 * result.step:.2f} s, in {result.units[i]}'))
-    lost, friction = result.energy[0] - result.energy, result.friction
-    size = max(np.abs(lost).max(), np.ptp(result.kinetic), 1e-12)
+        check.rows += _positions(project, result, matlab.swing)
+    check.rows.append(_energy('energy lost = work of the joint friction', result))
+    return check
+
+
+def controlled(project, result, matlab):
+    """The motion with the user's controller in both programs, and the work of every motor.
+
+    Work and not torque, because a controller that switches (sliding mode) may switch one step
+    earlier or later after a rounding error, without any effect on the motion.
+    """
+    check = Check('Motion: with the controller', _positions(project, result, matlab.controlled))
+    size = max(np.abs(matlab.work).max(), np.ptp(result.kinetic), 1e-12)
+    for i, joint in enumerate(project.joints):
+        ours, theirs = result.work[::10, i], matlab.work[:, i]
+        gap = np.abs(ours - theirs) / size
+        k = int(np.argmax(np.where(np.isfinite(gap), gap, np.inf)))
+        error = float(gap[k])
+        check.rows.append(Row(f'work of the {joint.name} motor', float(theirs[-1]), float(ours[-1]),
+                              error, error <= project.tolerance, 'J at the end'))
+    check.rows.append(_energy('energy lost + motor work = friction work', result))
+    return check
+
+
+def _positions(project, result, theirs):
+    """The largest difference of every joint position."""
+    rows, ours = [], result.q[::10]
+    gap = np.abs(ours - theirs)
+    gap = np.where(np.isfinite(gap), gap, np.inf)
+    for i, joint in enumerate(project.joints):
+        k = int(np.argmax(gap[:, i]))
+        error = float(gap[k, i])
+        rows.append(Row(f'{joint.name}, largest difference', float(theirs[k, i]), float(ours[k, i]),
+                        error, error <= project.swing_tolerance,
+                        f'at t = {k * 10 * result.step:.2f} s, in {result.units[i]}'))
+    return rows
+
+
+def _energy(name, result):
+    """What the mechanism has lost and the motors have given must be the work of the friction."""
+    motors = result.work.sum(1)
+    lost, friction = result.energy[0] - result.energy + motors, result.friction
+    size = max(np.abs(lost - motors).max(), np.abs(motors).max(), np.ptp(result.kinetic), 1e-12)
     k = int(np.argmax(np.abs(lost - friction)))
     error = float(abs(lost[k] - friction[k]) / size)
-    check.rows.append(Row('energy lost = work of the joint friction', float(friction[-1]),
-                          float(lost[-1]), error, error <= 1e-3, 'J at the end'))
-    return check
+    return Row(name, float(friction[-1]), float(lost[-1]), error, error <= 1e-3, 'J at the end')

@@ -1,4 +1,4 @@
-# Two-link arm that falls from the horizontal.
+# Two-link arm: it falls from the horizontal, then a PD controller lifts it to a target pose.
 
 [cad]
 assembly = "two_link_arm.SLDASM"
@@ -41,6 +41,10 @@ coriolis = "coriolis_matrix(q, qd) * qd"
 gravity = "gravity_vector(q)"
 tip = "tip_position(q)"
 tip_axes = "xy"
+
+[matlab.controller]                         # the same start as below, but with motors
+torque = "pd_controller(q, qd)"
+duration = 4
 
 [simulation]
 start = [0, 0]

@@ -1,5 +1,6 @@
 # Cart on a rail with a pendulum: one sliding and one turning joint, drawn with the pole at 30
-# degrees. The equations are written directly here instead of in MATLAB functions.
+# degrees. The equations are written directly here instead of in MATLAB functions. The controller
+# pushes only the cart and balances the pole upright (theta = pi).
 
 [cad]
 assembly = "cart_pole.SLDASM"
@@ -33,6 +34,11 @@ gravity = "g_c"
 inertia = "[mc+mp, mp*lc*cos(q(2)); mp*lc*cos(q(2)), Ip+mp*lc^2]"
 coriolis = "[-mp*lc*sin(q(2))*qd(2)^2; 0]"
 gravity = "[0; mp*g_c*lc*sin(q(2))]"
+
+[matlab.controller]
+torque = "[-K*([q; qd] - [0; pi; 0; 0]); 0]"  # one value per joint; the pin has no motor
+start = [0, 2.8]                              # 20 degrees from upright
+duration = 6
 
 [simulation]
 start = [0, 2.5]

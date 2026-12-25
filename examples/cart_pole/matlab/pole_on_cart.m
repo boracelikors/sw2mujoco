@@ -13,3 +13,5 @@ Ip = I_pin - mp*lc^2;                         % about the centre of mass
 mc = 1200*(0.120*0.060*0.080 + pi*r^2*0.020); % plastic cart with its pin
 g_c = 9.81;
 b = [0.4 0.002];                              % friction: rail (N s/m), pin (N m s/rad)
+
+K = [-6.3 32.5 -6.1 4.3];                     % state feedback that holds the pole upright (LQR)

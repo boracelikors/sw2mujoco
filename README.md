@@ -1,14 +1,17 @@
 # sw2mujoco
 
-Turns a SolidWorks assembly into a MuJoCo model **and checks it against your own MATLAB equations
-of motion**. If a mass, a length or a term of an equation does not agree, it names the wrong one
-and writes no model.
+Takes a mechanism from MATLAB and SolidWorks to MuJoCo **and checks the two against each other on
+the way**. The shape and the masses come from the drawing, the equations and the controller from
+your MATLAB files. If a mass, a length, a term of an equation or the motion does not agree, it
+names the wrong one and writes no model.
 
-| Two-link arm | Cart with a pendulum |
-|---|---|
-| ![Two-link arm falling](docs/two_link_arm.gif) | ![Cart with a pendulum](docs/cart_pole.gif) |
+| | Two-link arm | Cart with a pendulum |
+|---|---|---|
+| Free swing | ![Two-link arm falling](docs/two_link_arm.gif) | ![Cart with a swinging pendulum](docs/cart_pole.gif) |
+| With the controller | ![PD control lifts the arm](docs/two_link_arm_pd.gif) | ![The cart balances the pole upright](docs/cart_pole_balance.gif) |
 
-Both start from a SolidWorks drawing and swing freely under gravity and joint friction.
+In the second row MuJoCo moves the model, and the torque comes from the controller running in
+MATLAB.
 
 Written by Bora Celikors for robotics coursework at **Sabancı University**. It is a student
 project, not an official product of the university.
@@ -32,9 +35,10 @@ two are independent, and comparing them tests both: the drawing **and** the hand
 | Compares mass, length, centre of mass and inertia with your MATLAB file | no | no | **yes** |
 | Compares D(q), C(q, q̇)q̇, g(q) and forward kinematics with your MATLAB functions | no | no | **yes** |
 | Compares the simulated motion with your equations, and checks the energy balance | no | no | **yes** |
+| Runs your MATLAB controller on the MuJoCo model and compares that motion too | no | no | **yes** |
 | Refuses to write a model that fails | no | no | **yes** |
 | Graphical editor | yes, in the browser | yes, inside SolidWorks | no |
-| Joint limits, coupled joints, collision shapes, actuators | yes | partly | no |
+| Joint limits, coupled joints, collision shapes, servo motors | yes | partly | no, only plain torque motors |
 | Works without SolidWorks | yes, after reading or from STEP | no | only from a saved reading |
 
 The columns about the other tools come from their documentation (sw2robot 0.5.25 and
@@ -57,9 +61,11 @@ whether they describe your drawing, use this one.
    size, so a mistake in a small term cannot hide behind a big one.
 6. **Compares the motion.** MATLAB integrates your equations, MuJoCo simulates the model, both
    from the same start. The energy lost must also equal the work of the joint friction.
-7. **Writes** the model, a plot, a video and a report.
+7. **Runs your controller**, if you have one. MATLAB simulates it with your equations, then the
+   same MATLAB code drives the MuJoCo model, and the two motions are compared.
+8. **Writes** the model, plots, videos and a report.
 
-If step 4, 5 or 6 fails, the program stops with exit code 1 and leaves only the report.
+If one of the steps 4 to 7 fails, the program stops with exit code 1 and leaves only the report.
 
 ### When something is wrong
 
@@ -95,12 +101,21 @@ Equations: MuJoCo against the MATLAB functions
 Motion: the free swing
   ok    q1, largest difference                         -1.78425     -1.78425   error 1.1e-13
   ok    q2, largest difference                       -0.0260958   -0.0260958   error 4.8e-14
-  ok    energy lost = work of the joint friction        39.7305      39.7305   error 5.5e-07
+  ok    energy lost = work of the joint friction        39.7305      39.7305   error 3.8e-11
+
+Motion: with the controller
+  ok    q1, largest difference                         0.378062     0.378062   error 1.7e-14
+  ok    q2, largest difference                        0.0715058    0.0715058   error 1.3e-14
+  ok    work of the q1 motor                            44.1259      44.1259   error 1.9e-14
+  ok    work of the q2 motor                             7.5974       7.5974   error 8.2e-15
+  ok    energy lost + motor work = friction work        16.5316      16.5316   error 2.5e-11
 
 PASSED
 ```
 
-![Cart with a pendulum: MuJoCo and the MATLAB equations give the same curves](docs/cart_pole_swing.png)
+The cart that balances the pole, positions on the left and motor force on the right:
+
+![MuJoCo and the MATLAB equations give the same curves](docs/cart_pole_balance.png)
 
 ## Install
 
@@ -127,6 +142,7 @@ The results are in `sw2mujoco_out` next to the project file:
 | `robot.xml`, `meshes/` | the MuJoCo model; it exists only if no check failed |
 | `report.md` | joints, links and every comparison |
 | `swing.mp4`, `swing.png`, `swing.csv` | the free swing |
+| `controlled.mp4`, `controlled.png`, `controlled.csv` | the motion with your controller |
 | `cad.json` | what was read from the drawing |
 
 Open the model in the MuJoCo viewer:
@@ -180,6 +196,12 @@ gravity = "gravity_vector(q)"
 tip = "tip_position(q)"           # optional
 tip_axes = "xy"                   # axes of the drawing that tip_position returns
 
+[matlab.controller]               # optional
+torque = "my_controller(t, q, qd)"
+# sample_time = 0.005             # s, if it does not run at every step of 0.001 s
+# start = [0, 0]                  # if it is not the start below
+# duration = 4
+
 [simulation]
 start = [0, 0]                    # rad or m; the drawn position if left out
 duration = 8
@@ -188,6 +210,32 @@ duration = 8
 The equations can be functions or plain expressions, as in
 [`examples/cart_pole`](examples/cart_pole/project.toml). Your MATLAB files are run in a temporary
 copy and are not changed.
+
+### Your controller
+
+`torque` is a function or an expression in `t`, `q` and `qd`. It returns one value for each joint,
+in N m or, for a slider, in N; a joint without a motor gets 0. Whatever your parameter file defines
+can be used, for example a gain matrix `K`. The cart with the pendulum needs one line:
+
+```toml
+torque = "[-K*([q; qd] - [0; pi; 0; 0]); 0]"
+```
+
+- **It is not translated.** MuJoCo asks a running MATLAB for the torque at every sample. This
+  matters for an unstable system: a recorded torque would let the pole fall over.
+- **It may have a memory.** Integral action with `persistent` or `global` variables works, because
+  each of the two simulations starts in a new state. Set `sample_time` to the step that your code
+  assumes.
+- **The torque is held between two samples**, as on a real microcontroller. With `ode45` the
+  controller acts continuously, so your own plot can differ a little if the sample time is long.
+- **The model gets a motor for each joint.** In your own MuJoCo program you set the torque with
+  `data.ctrl`.
+
+What this check tells you: your controller works on the model made from the drawing, not only on
+the equations it was designed with. What it does not tell you: whether it is a good controller.
+Both sides run the same code, so a mistake in it is the same on both sides.
+
+### Quantities of a link
 
 What can be compared for a link:
 
@@ -208,7 +256,7 @@ can be changed: `[checks] tolerance = 1e-3`, `swing_tolerance = 1e-3`.
   SolidWorks. If the drawing has changed since, you get a warning.
 - `--no-matlab`, or a computer without MATLAB, uses a small built-in reader for the parameter
   file. It understands numbers, arithmetic and matrices, and refuses anything else instead of
-  guessing. The equations cannot be checked then, and the result says so:
+  guessing. The equations and the controller cannot be checked then, and the result says so:
   `PASSED, but not everything was checked`.
 
 ## Limits
@@ -216,7 +264,13 @@ can be changed: `[checks] tolerance = 1e-3`, `swing_tolerance = 1e-3`.
 - Hinges and sliders in an open chain or tree. Closed loops (four-bar linkages, parallel robots),
   gears, cams and screws are refused with a message.
 - Wrong mates give wrong joints. The comparison shows it, but only for what you compare.
-- Friction is viscous. No motors, no contacts between parts, no joint limits.
+- Friction is viscous. No contacts between parts, no joint limits.
+- Gravity and friction exist only in the MATLAB file. A wrong value there is used on both sides,
+  and no comparison can find it.
+- Motors are ideal: the torque of the controller acts on the joint directly. Limits, gears and
+  delays have to be in your controller code.
+- Equations have to be given as D, C q̇ and g. A single function for `ode45`, or a Simulink model,
+  cannot be read.
 - Flexible subassemblies have to be made rigid or dissolved.
 - Tested with SolidWorks 2027 (Student Edition), MATLAB R2024b, MuJoCo 4.2 and Python 3.13 on
   Windows 11. Other versions may work, but I have not tried them.
@@ -230,8 +284,8 @@ pytest
 
 The tests build the examples, compare them with textbook equations, and then break things on
 purpose: a wrong mass, a wrong inertia, a missing term, a wrong sign, a wrong axis, a changed
-drawing. Each mistake must be found, and in the right line. Tests that need MATLAB or SolidWorks
-are skipped where these are missing.
+drawing, a controller that fails. Each mistake must be found, and in the right line. Tests that
+need MATLAB or SolidWorks are skipped where these are missing.
 
 ## Licence
 

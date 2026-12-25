@@ -69,8 +69,7 @@ def test_wrong_project_file_is_found(example, old, new, wrong):
 
 def test_swing_against_equations_and_energy(example):
     setup, robot, values, compiled, addresses = build(example('two_link_arm'))
-    setup.duration = 2.0
-    result = simulate.simulate(robot, setup, compiled, addresses, setup.start)
+    result = simulate.simulate(robot, compiled, addresses, setup.start, 2.0)
     b, h, x, path = np.array([5.4, 5.1]), .001, np.zeros(4), []
 
     def f(x):
@@ -89,10 +88,59 @@ def test_swing_against_equations_and_energy(example):
     assert not checks.swing(setup, result, values).ok
 
 
+def test_controlled_motion_against_equations(example):
+    """PD control of the arm, sampled every 5 ms, against the textbook equations in Python."""
+    setup, robot, values, compiled, addresses = build(example('two_link_arm'))
+    b, h, x = np.array([5.4, 5.1]), .001, np.zeros(4)
+    q, torque, work, done = [], [], [], np.zeros(2)
+
+    def controller(t, q, qd):
+        return np.array([120, 40]) * ([np.sin(t), .5] - q) - np.array([25, 8]) * qd
+
+    def f(x):
+        d, c, g, _ = arm_terms(x[:2], x[2:])
+        return np.r_[x[2:], np.linalg.solve(d, u - b * x[2:] - c - g)]
+
+    for k in range(2001):
+        if k % 5 == 0:
+            u = controller(k * h, x[:2], x[2:])
+        q.append(x[:2]), torque.append(u), work.append(done)
+        k1 = f(x); k2 = f(x + h / 2 * k1); k3 = f(x + h / 2 * k2); k4 = f(x + h * k3)
+        new = x + h / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
+        done, x = done + u * (new - x)[:2], new
+    values.controlled, values.torque, values.work = (np.array(a)[::10] for a in (q, torque, work))
+
+    result = simulate.simulate(robot, compiled, addresses, [0, 0], 2.0, controller, .005)
+    np.testing.assert_allclose(result.torque[::10], values.torque, atol=1e-6)
+    check = checks.controlled(setup, result, values)
+    assert check.ok and len(check.rows) == 5
+    assert max(r.error for r in check.rows[:4]) < 1e-9
+
+    def wrong():
+        return [i for i, r in enumerate(checks.controlled(setup, result, values).rows) if not r.ok]
+    values.controlled[50, 1] += .002
+    assert wrong() == [1]
+    values.controlled[50, 1] -= .002
+    values.work[:, 0] *= 1.01
+    assert wrong() == [2]
+    values.work[:, 0] /= 1.01
+    result.friction *= 1.01
+    assert wrong() == [4]
+
+
+def test_motors_only_with_a_controller(example):
+    folder = example('two_link_arm')
+    compiled = build(folder)[3]
+    assert [compiled.actuator(i).name for i in range(compiled.nu)] == ['q1', 'q2']
+    text = (folder / 'project.toml').read_text(encoding='utf-8')
+    before, _, after = text.partition('[matlab.controller]')
+    (folder / 'project.toml').write_text(before + after[after.index('[simulation]'):], encoding='utf-8')
+    assert build(folder)[3].nu == 0
+
+
 def test_energy_check_notices_wrong_friction(example):
     setup, robot, values, compiled, addresses = build(example('cart_pole'))
-    setup.duration = 2.0
-    result = simulate.simulate(robot, setup, compiled, addresses, setup.start)
+    result = simulate.simulate(robot, compiled, addresses, setup.start, 2.0)
     assert checks.swing(setup, result, None).ok
     result.friction = result.friction * 1.01
     assert not checks.swing(setup, result, None).ok
@@ -119,7 +167,9 @@ def test_command_without_matlab_says_what_was_not_checked(example, capsys):
     assert run(folder) == 0
     assert 'PASSED, but not everything was checked' in capsys.readouterr().out
     out = folder / 'sw2mujoco_out'
-    assert '**Not checked:**' in (out / 'report.md').read_text(encoding='utf-8')
+    written = (out / 'report.md').read_text(encoding='utf-8')
+    assert written.count('**Not checked:**') == 2 and 'the controller is MATLAB code' in written
+    assert not (out / 'controlled.csv').exists()
     assert (out / 'swing.mp4').stat().st_size > 10_000 and (out / 'swing.png').is_file()
 
 
@@ -153,7 +203,12 @@ def test_changed_drawing_is_noticed(example, capsys):
     ('"upper_arm.mass" = "m1"', '"arm.mass" = "m1"', 'no link "arm"'),
     ('"upper_arm.mass" = "m1"', '"upper_arm.weight" = "m1"', 'link.quantity'),
     ('up = "y"', 'upp = "y"', 'unknown setting'),
-    ('start = [0, 0]', 'start = [0]', 'needs 2 values')])
+    ('start = [0, 0]', 'start = [0]', 'needs 2 values'),
+    ('torque = "pd', 'torqe = "pd', 'unknown setting'),
+    ('torque = "pd_controller(q, qd)"\n', '', '[matlab.controller] needs  torque'),
+    ('duration = 4', 'start = [0]', '[matlab.controller] start needs 2 values'),
+    ('duration = 4', 'sample_time = 0.0015', 'multiple of 0.001'),
+    ('duration = 4', 'sample_time = 0', 'multiple of 0.001')])
 def test_mistakes_in_the_project_file(example, capsys, old, new, message):
     assert run(example('two_link_arm', [('project.toml', old, new)])) == 2
     assert message in capsys.readouterr().err

@@ -70,7 +70,8 @@ def _run(args):
     setup = project.load(args.project)
     out = (args.out or setup.path.parent / 'sw2mujoco_out').resolve()
     out.mkdir(parents=True, exist_ok=True)
-    for old in ('robot.xml', 'report.md', 'swing.csv', 'swing.png', 'swing.mp4'):
+    for old in ('robot.xml', 'report.md', *(f'{motion}.{kind}' for motion in ('swing', 'controlled')
+                                            for kind in ('csv', 'png', 'mp4'))):
         (out / old).unlink(missing_ok=True)  # never leave results of an earlier model behind
 
     if args.no_cad:
@@ -98,9 +99,7 @@ def _run(args):
         result = None
     elif matlab.available() and not args.no_matlab:
         print('running the MATLAB files')
-        # the start pose may be left out: then it is the drawn pose, known only from MATLAB
-        start = setup.start or [f'({j.drawn_at})' for j in setup.joints]
-        result = matlab.run(setup, q, qd, start)
+        result = matlab.run(setup, q, qd)
     else:
         result = matlab.read_parameters(setup)
 
@@ -108,35 +107,67 @@ def _run(args):
         return result.number(expression) if result else float(constants[expression][0, 0])
 
     path = model.write_mjcf(robot, setup, number, out)
-    compiled, addresses = model.load_mjcf(path, robot)
-    results = []
-    if result:
-        results = [checks.parameters(robot, setup, result),
-                   checks.equations(robot, setup, compiled, addresses, result, q, qd)]
+    good = False
+    try:
+        compiled, addresses = model.load_mjcf(path, robot)
+        results = []
+        if result:
+            results = [checks.parameters(robot, setup, result),
+                       checks.equations(robot, setup, compiled, addresses, result, q, qd)]
+        motions = {}
+        if _good(results):
+            drawn = [number(j.drawn_at) for j in setup.joints]
+            for name, check, motion in _motions(robot, setup, compiled, addresses, result, drawn):
+                results.append(check)
+                motions[name] = motion
+                if not _good(results):
+                    break
+        good = _good(results)
+    finally:
+        if not good:
+            path.unlink()                    # a robot.xml that exists has passed its checks
+
     warnings = _warnings(cad, out, setup.assembly)
     if setup.matlab is None:
         warnings.append('no [matlab] section: nothing to compare the model with')
-
-    good = all(c.ok or c.skipped for c in results)
-    if good:
-        print('simulating')
-        start = setup.start or [number(j.drawn_at) for j in setup.joints]
-        swing = simulate.simulate(robot, setup, compiled, addresses, start)
-        results.append(checks.swing(setup, swing, result))
-        good = results[-1].ok
     (out / 'report.md').write_text(report.markdown(setup, robot, result, results, warnings),
                                    encoding='utf-8')
     print(report.console(results, warnings))
     if not good:
-        path.unlink()                        # a robot.xml that exists has passed its checks
         print(f'No model written: fix the lines marked WRONG first. Details: {out / "report.md"}')
         return 1
-    simulate.save_csv(out / 'swing.csv', setup, swing)
-    simulate.plot(out / 'swing.png', setup, swing, result)
-    if not args.no_video:
-        simulate.video(out / 'swing.mp4', compiled, addresses, swing)
+    for name, motion in motions.items():
+        if motion is None:
+            continue
+        simulate.save_csv(out / f'{name}.csv', setup, motion)
+        curves = (result.controlled, result.torque) if name == 'controlled' else (
+            result and result.swing, None)
+        simulate.plot(out / f'{name}.png', setup, motion, *curves)
+        if not args.no_video:
+            simulate.video(out / f'{name}.mp4', compiled, addresses, motion)
     print(f'results in {out}')
     return 0
+
+
+def _good(results):
+    return all(c.ok or c.skipped for c in results)
+
+
+def _motions(robot, setup, compiled, addresses, result, drawn):
+    """Simulate the free swing, then the motion with the controller; compare each with MATLAB."""
+    print('simulating')
+    swing = simulate.simulate(robot, compiled, addresses, setup.start or drawn, setup.duration)
+    yield 'swing', checks.swing(setup, swing, result), swing
+    control = setup.controller
+    if control and result.controlled is None:
+        yield 'controlled', checks.Check('Motion: with the controller', [], 'MATLAB was not run, '
+                                         'and the controller is MATLAB code'), None
+    elif control:
+        print('simulating with the controller running in MATLAB')
+        with matlab.LiveController(setup) as live:
+            motion = simulate.simulate(robot, compiled, addresses, control.start or drawn,
+                                       control.duration, live, control.sample_time)
+        yield 'controlled', checks.controlled(setup, motion, result), motion
 
 
 def _warnings(cad, folder, assembly):

@@ -10,6 +10,7 @@ import numpy as np
 from .errors import ModelError
 from .joints import GROUND, find_joints
 from .mesh import read_stl
+from .project import STEP
 
 COLORS = ('.25 .52 .90 1', '1 .55 .20 1', '.35 .70 .40 1', '.80 .35 .55 1', '.55 .45 .80 1')
 
@@ -118,9 +119,9 @@ def write_mjcf(robot, project, values, out_dir):
     (out_dir / 'meshes').mkdir(parents=True, exist_ok=True)
     root = ET.Element('mujoco', model=project.assembly.stem)
     root.append(ET.Comment(' Written by sw2mujoco. Masses and inertias are the ones SolidWorks '
-                           'reports. No actuators. '))
+                           'reports. '))
     ET.SubElement(root, 'compiler', angle='radian', meshdir='meshes')
-    option = ET.SubElement(root, 'option', timestep='0.001', integrator='RK4',
+    option = ET.SubElement(root, 'option', timestep=f'{STEP:g}', integrator='RK4',
                            gravity=_numbers([0, 0, -values(project.gravity)]))
     ET.SubElement(option, 'flag', energy='enable', contact='disable')
     visual = ET.SubElement(root, 'visual')
@@ -179,6 +180,10 @@ def write_mjcf(robot, project, values, out_dir):
             fill(body, j.child, start, COLORS[k % len(COLORS)])
 
     fill(drawing, GROUND, np.zeros(3), '.62 .64 .67 1')
+    if project.controller:
+        motors = ET.SubElement(root, 'actuator')
+        for setup in project.joints:         # ctrl is the torque in N m, or the force in N
+            ET.SubElement(motors, 'motor', name=setup.name, joint=setup.name)
     ET.indent(root)
     path = out_dir / 'robot.xml'
     ET.ElementTree(root).write(path, encoding='utf-8')

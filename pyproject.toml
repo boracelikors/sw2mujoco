@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "sw2mujoco"
-version = "0.1.0"
-description = "SolidWorks assembly to MuJoCo, checked against your own MATLAB equations"
+version = "0.2.0"
+description = "From MATLAB and SolidWorks to MuJoCo, with the two checked against each other"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
