@@ -9,8 +9,7 @@ import pytest
 from sw2mujoco import checks, matlab, project, simulate
 from sw2mujoco.cli import main
 from sw2mujoco.errors import ModelError
-from conftest import EXAMPLES
-from test_model import build
+from conftest import DRAWING, EXAMPLES, build
 
 needs_matlab = pytest.mark.skipif(not matlab.available(), reason='MATLAB is not installed')
 
@@ -31,7 +30,7 @@ needs_solidworks = pytest.mark.skipif(not solidworks_running(), reason='SolidWor
 
 
 def run(folder, *more):
-    return main(['run', str(folder / 'project.toml'), '--no-video', *more])
+    return main(['mujoco', str(folder), '--no-video', *more])
 
 
 @needs_matlab
@@ -42,9 +41,21 @@ def test_example_passes(example, capsys, name):
     printed = capsys.readouterr().out
     assert printed.count('largest difference') == 4 and '\nPASSED\n' in printed
     # the controllers do their job: the arm reaches its target, the pole stands upright
-    end = np.loadtxt(folder / 'sw2mujoco_out/controlled.csv', delimiter=',', skiprows=1)[-1, 1:3]
+    end = np.loadtxt(folder / 'sw2mujoco_out/mujoco/controlled.csv', delimiter=',', skiprows=1)[-1, 1:3]
     np.testing.assert_allclose(end, dict(two_link_arm=[np.pi / 3, np.pi / 4], cart_pole=[0, np.pi])[name],
                                atol=1e-4)
+
+
+@needs_matlab
+@pytest.mark.parametrize('name', ['two_link_arm', 'cart_pole'])
+def test_urdf_passes(example, capsys, name):
+    """The URDF itself is loaded and moved, with the controller as well."""
+    folder = example(name)
+    assert main(['urdf', str(folder), '--no-cad']) == 0
+    printed = capsys.readouterr().out
+    assert printed.count('largest difference') == 4 and '\nPASSED\n' in printed
+    assert 'warning' not in printed
+    assert (folder / 'sw2mujoco_out/urdf/robot.urdf').is_file()
 
 
 @needs_matlab
@@ -66,14 +77,14 @@ def test_wrong_equation_stops_the_run(example, capsys, name, file, old, new, wro
     printed = capsys.readouterr().out
     found = [line.split()[1] for line in printed.splitlines() if line.startswith('  WRONG')]
     assert found == wrong and 'Motion' not in printed
-    assert not (folder / 'sw2mujoco_out/robot.xml').exists()
+    assert not (folder / 'sw2mujoco_out/mujoco/robot.xml').exists()
 
 
 @needs_matlab
 def test_swing_starts_in_the_drawn_pose_if_no_start_is_given(example, capsys):
     folder = example('cart_pole', [('project.toml', 'start = [0, 2.5]\n', '')])
     assert run(folder, '--no-cad') == 0
-    first = (folder / 'sw2mujoco_out/swing.csv').read_text().splitlines()[1]
+    first = (folder / 'sw2mujoco_out/mujoco/swing.csv').read_text().splitlines()[1]
     assert float(first.split(',')[2]) == pytest.approx(np.pi / 6)
 
 
@@ -142,7 +153,7 @@ def test_other_controllers(example, capsys, code, settings):
     folder = with_controller(example, code, settings)
     assert run(folder, '--no-cad') == 0
     assert '\nPASSED\n' in capsys.readouterr().out
-    motion = np.loadtxt(folder / 'sw2mujoco_out/controlled.csv', delimiter=',', skiprows=1)
+    motion = np.loadtxt(folder / 'sw2mujoco_out/mujoco/controlled.csv', delimiter=',', skiprows=1)
     np.testing.assert_allclose(motion[0, 1:3], [.2, -.4] if 'start' in settings else [0, 0])
 
 
@@ -155,7 +166,7 @@ def test_broken_controller(example, capsys, code, message):
     folder = with_controller(example, code, 'duration = 2\nstart = [0.1, 0.1]')
     assert run(folder, '--no-cad') == 2
     assert message in capsys.readouterr().err
-    assert not (folder / 'sw2mujoco_out/robot.xml').exists()
+    assert not (folder / 'sw2mujoco_out/mujoco/robot.xml').exists()
 
 
 @needs_matlab
@@ -212,7 +223,7 @@ def test_built_in_reader_agrees_with_matlab(name):
 def test_drawing_gives_the_saved_reading(tmp_path, name):
     from sw2mujoco.solidworks import read_assembly
     new = read_assembly(EXAMPLES / name / f'{name}.SLDASM', tmp_path)
-    old = json.loads((EXAMPLES / name / 'sw2mujoco_out/cad.json').read_text(encoding='utf-8'))
+    old = json.loads((EXAMPLES / name / DRAWING / 'cad.json').read_text(encoding='utf-8'))
     assert [m['name'] for m in new['mates']] == [m['name'] for m in old['mates']]
     assert list(new['components']) == list(old['components'])
     for key, part in new['components'].items():
@@ -223,6 +234,23 @@ def test_drawing_gives_the_saved_reading(tmp_path, name):
 
 
 @needs_solidworks
-def test_missing_assembly(tmp_path, capsys):
-    assert main(['inspect', str(tmp_path / 'nothing.SLDASM')]) == 2
+def test_three_commands_from_drawing_to_urdf(tmp_path, capsys, monkeypatch):
+    """What the README promises, in an empty folder and without the examples' project file."""
+    monkeypatch.chdir(tmp_path)
+    source = EXAMPLES / 'two_link_arm'
+    assert main(['new', str(source / 'two_link_arm.SLDASM'), str(source / 'matlab/arm_parameters.m'),
+                 '--pose-mate', 'Start_pose_q1_0', '--pose-mate', 'Start_pose_q2_0']) == 0
+    path = tmp_path / 'project.toml'
+    text = path.read_text(encoding='utf-8')
+    for answer in ('B(1,1)', 'B(2,2)', 'lc2'):
+        text = text.replace('"?"', f'"{answer}"', 1)
+    path.write_text(text, encoding='utf-8')
+    assert main(['urdf', '--no-matlab']) == 0
+    assert (tmp_path / 'sw2mujoco_out/urdf/robot.urdf').is_file()
+
+
+@needs_solidworks
+def test_missing_assembly(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert main(['new', str(tmp_path / 'nothing.SLDASM')]) == 2
     assert 'not found' in capsys.readouterr().err

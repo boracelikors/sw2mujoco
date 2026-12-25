@@ -1,9 +1,11 @@
-"""Motion in MuJoCo with gravity, viscous joint friction and, if there is a controller, motors.
-Data, plot and video."""
+"""Load a written model in MuJoCo and move it: gravity, viscous joint friction and, if there is a
+controller, motors. Data, plot and video."""
 from dataclasses import dataclass
 
 import mujoco
 import numpy as np
+
+from .errors import ModelError
 
 BLUE, ORANGE, INK, MUTED, GRID = '#257de0', '#f47230', '#191919', '#666666', '#e6e6e6'
 WIDTH, HEIGHT, FPS = 1280, 720, 50
@@ -21,6 +23,21 @@ class Motion:
     units: list
     torque: np.ndarray                       # (steps, joints), N m or N; zero without a controller
     work: np.ndarray                         # (steps, joints), energy given by the motors so far, J
+
+
+def load(path, robot, motors):
+    """Compile robot.xml or robot.urdf as the MATLAB equations see it: without joint limits.
+    Also returns the MuJoCo address of every joint, in project order."""
+    try:
+        spec = mujoco.MjSpec.from_file(str(path))
+        if motors and not spec.actuators:    # a URDF cannot hold motors
+            for name in robot.names:
+                spec.add_actuator(name=name, target=name, trntype=mujoco.mjtTrn.mjTRN_JOINT)
+        model = spec.compile()
+    except ValueError as e:
+        raise ModelError(f'MuJoCo does not accept the model: {e}') from None
+    model.opt.disableflags |= mujoco.mjtDisableBit.mjDSBL_LIMIT | mujoco.mjtDisableBit.mjDSBL_CONTACT
+    return model, np.array([model.joint(n).qposadr[0] for n in robot.names])
 
 
 def simulate(robot, model, addresses, start, duration, controller=None, sample_time=0):

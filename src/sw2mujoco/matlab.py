@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .errors import ModelError
+from .errors import ModelError, NeedsMatlab
 from .project import STEP
 
 
@@ -38,6 +38,10 @@ class MatlabResult:
         if v.size != 1 or not np.isfinite(v).all():
             raise ModelError(f'MATLAB expression "{expression}" is not a single number: {v}')
         return float(v.ravel()[0])
+
+    def curves(self, motion):
+        """MATLAB's joint positions and motor torques of a motion, None where there are none."""
+        return (self.controlled, self.torque) if motion == 'controlled' else (self.swing, None)
 
 
 def available():
@@ -285,13 +289,28 @@ _BLOCKS = r'(if|for|while|switch|function|try|parfor)\b'
 
 def read_parameters(project):
     """Evaluate the project's constant expressions with the built-in reader."""
-    variables, unread = {'pi': np.pi}, {}
+    variables, unread = {}, {}
+    read_variables(project, variables, unread)
+    values = {}
+    for expression in project.expressions:
+        try:
+            values[expression] = np.atleast_2d(np.asarray(evaluate(expression, variables), float))
+        except ModelError as e:
+            why = [f'{n}: {w}' for n, w in unread.items() if re.search(rf'\b{n}\b', expression)]
+            raise ModelError(f'cannot read "{expression}" from {project.parameters} without '
+                             f'MATLAB: {"; ".join(why) or e}') from None
+    return MatlabResult('built-in reader', values)
+
+
+def read_variables(project, variables, unread):
+    """Fill variables (name -> value) and unread (name -> reason) from the parameter file, line by
+    line; stops with an error at the first line that only MATLAB can run."""
+    variables['pi'] = np.pi
     text = re.sub(r'\.\.\.[^\n]*\n', ' ', parameter_text(project))   # continued lines
     for line in text.splitlines():
         line = line.split('%')[0].strip()
         if re.match(_BLOCKS, line):
-            raise ModelError(f'{project.parameters}: "{line}" needs MATLAB to run; the built-in '
-                             'reader only understands plain assignments')
+            raise NeedsMatlab(project.parameters, line)
         for statement in _split(line, ';,'):
             m = re.fullmatch(r'([A-Za-z]\w*)\s*=(?!=)\s*(.+)', statement.strip())
             if not m:
@@ -304,15 +323,6 @@ def read_parameters(project):
             except ModelError as e:
                 variables.pop(name, None)
                 unread[name] = str(e)
-    values = {}
-    for expression in project.expressions:
-        try:
-            values[expression] = np.atleast_2d(np.asarray(evaluate(expression, variables), float))
-        except ModelError as e:
-            why = [f'{n}: {w}' for n, w in unread.items() if re.search(rf'\b{n}\b', expression)]
-            raise ModelError(f'cannot read "{expression}" from {project.parameters} without '
-                             f'MATLAB: {"; ".join(why) or e}') from None
-    return MatlabResult('built-in reader', values)
 
 
 def _refuse(statement, project):
@@ -320,7 +330,7 @@ def _refuse(statement, project):
     word = re.match(r'\w*', statement)[0]
     script = any((project.matlab / f'{word}{ext}').is_file() for ext in ('.m', '.m.txt'))
     if script or re.search(r'(?<![=~<>])=(?!=)', statement):
-        raise ModelError(f'{project.parameters}: "{statement}" needs MATLAB to run')
+        raise NeedsMatlab(project.parameters, statement)
 
 
 def _split(text, separators):

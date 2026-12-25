@@ -1,10 +1,11 @@
-"""The comparisons between the drawing, the MuJoCo model and the user's MATLAB files."""
+"""The comparisons between the drawing, the written model and the user's MATLAB files."""
 from dataclasses import dataclass
 
 import mujoco
 import numpy as np
 
 from .errors import ModelError
+from .robot import BASE, TIP
 
 UNITS = {'mass': 'kg', 'com': 'm', 'length': 'm', 'inertia': 'kg m²'}
 
@@ -119,8 +120,9 @@ def mujoco_terms(robot, model, addresses, q, qd):
         out['inertia'].append(full[np.ix_(dofs, dofs)].copy())
         out['gravity'].append(gravity[dofs])
         if robot.tip is not None:
-            frame = data.body('drawing')
-            out['tip'].append(frame.xmat.reshape(3, 3).T @ (data.site('tip').xpos - frame.xpos))
+            frame = data.body(BASE)          # the tip is a site in robot.xml, a body in a URDF
+            tip = data.site(TIP) if model.nsite else data.body(TIP)
+            out['tip'].append(frame.xmat.reshape(3, 3).T @ (tip.xpos - frame.xpos))
         data.qvel[dofs] = velocity
         mujoco.mj_forward(model, data)
         out['coriolis'].append((data.qfrc_bias - gravity)[dofs])

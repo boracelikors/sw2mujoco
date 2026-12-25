@@ -46,7 +46,8 @@ def find_joints(cad, pose_mates=()):
     motions = _motions(names, fixed, mates)
     if motions.shape[1] == 0:
         raise ModelError('no part can move. List the mates that only hold the drawn pose under '
-                         f'pose_mates, or suppress them. Mates: {", ".join(m["name"] for m in mates)}')
+                         'pose_mates (with "new": --pose-mate NAME), or suppress them. Mates: '
+                         + ", ".join(m["name"] for m in mates))
 
     def relative(a, b):
         zero = np.zeros((6, motions.shape[1]))

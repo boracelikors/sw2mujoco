@@ -11,12 +11,14 @@ def verdict(checks):
     return 'PASSED, but not everything was checked' if any(c.skipped for c in checks) else 'PASSED'
 
 
-def markdown(project, robot, matlab, checks, warnings):
-    out = [f'# {project.assembly.name}: {verdict(checks)}', '']
+def markdown(built, robot, warnings):
+    project, matlab, checks = built.setup, built.matlab, built.results
+    out = [f'# {project.assembly.name}: {verdict(checks)}', '', f'Checked file: {built.path.name}. ']
     if matlab is not None:
         source = f'MATLAB {matlab.version}' if matlab.version else matlab.source
-        out += [f'MATLAB files evaluated with: {source}. '
-                f'Relative tolerance: {project.tolerance:g}.', '']
+        out[-1] += (f'MATLAB files evaluated with: {source}. '
+                    f'Relative tolerance: {project.tolerance:g}.')
+    out += ['']
     out += [f'- **Warning:** {w}' for w in warnings] + ([''] if warnings else [])
     out += ['## Found in the drawing', '', '| Joint | Type | Between | Axis | From the mates |',
             '|---|---|---|---|---|']

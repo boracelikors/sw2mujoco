@@ -1,1 +1,1 @@
-"""SolidWorks assembly to MuJoCo model, checked against MATLAB equations."""
+"""SolidWorks and MATLAB in, URDF or MuJoCo simulation out."""

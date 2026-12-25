@@ -11,6 +11,7 @@ pose_mates = ["Drawn_pose_pole_30deg", "Drawn_pose_cart_centre"]
 name = "x"
 link = "cart"
 damping = "b(1)"
+limits = [-0.44, 0.44]                        # m, the ends of the rail
 
 [[joint]]
 name = "theta"

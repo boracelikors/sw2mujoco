@@ -6,5 +6,4 @@ dist/
 ~$*
 # results; the examples keep only the saved reading of the drawing
 **/sw2mujoco_out/*
-!examples/*/sw2mujoco_out/cad.json
-!examples/*/sw2mujoco_out/meshes/
+!examples/*/sw2mujoco_out/drawing/

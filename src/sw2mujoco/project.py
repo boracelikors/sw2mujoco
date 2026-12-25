@@ -11,7 +11,7 @@ QUANTITIES = ('mass', 'com', 'inertia', 'length', 'size_x', 'size_y', 'size_z')
 _ALLOWED = {
     'project': {'cad', 'joint', 'matlab', 'simulation', 'checks'},
     'cad': {'assembly', 'up', 'pose_mates', 'tip'},
-    'joint': {'name', 'link', 'damping', 'drawn_at', 'axis'},
+    'joint': {'name', 'link', 'damping', 'drawn_at', 'axis', 'limits'},
     'matlab': {'folder', 'parameters', 'stop_before', 'gravity', 'compare', 'equations',
                'controller'},
     'equations': {*EQUATIONS, 'tip_axes'},
@@ -29,6 +29,7 @@ class JointSetup:
     damping: str = '0'                       # viscous friction, a MATLAB expression
     drawn_at: str = '0'                      # value of the joint in the drawn pose
     axis: str = '+'                          # '-' turns the positive direction round
+    limits: list | None = None               # [lower, upper] in rad or m; the checks ignore them
 
 
 @dataclass
@@ -92,7 +93,10 @@ def load(path):
         _known(j, 'joint')
         if 'name' not in j or 'link' not in j:
             raise ModelError('every [[joint]] needs a name and the link it moves')
-        joints.append(JointSetup(**{k: str(v) for k, v in j.items()}))
+        limits = j.pop('limits', None)
+        if limits is not None and not _is_range(limits):
+            raise ModelError(f'joint {j["name"]}: limits must be [lower, upper] in rad or m')
+        joints.append(JointSetup(**{k: str(v) for k, v in j.items()}, limits=limits))
         if joints[-1].axis not in ('+', '-'):
             raise ModelError(f'joint {j["name"]}: axis must be "+" or "-"')
     if not joints:
@@ -115,7 +119,7 @@ def load(path):
     if control:
         control = _controller(control, equations, start, duration)
     folder = path.parent
-    return Project(
+    out = Project(
         path=path, assembly=folder / cad['assembly'], up=_UP[up],
         pose_mates=list(cad.get('pose_mates', [])), tip=cad.get('tip'), joints=joints,
         matlab=(folder / matlab.get('folder', '.')) if matlab else None,
@@ -124,6 +128,17 @@ def load(path):
         compare={k: str(v) for k, v in matlab.get('compare', {}).items()},
         tip_axes=equations.pop('tip_axes', 'xyz'), equations=equations,
         controller=control or None, start=start, duration=duration, **checks)
+    missing = [f'damping of {j.name}' for j in joints if j.damping == '?']
+    missing += [key for key, expression in out.compare.items() if expression == '?']
+    if missing:                              # left there by "sw2mujoco new"
+        raise ModelError(f'{path.name} still has a "?" for {", ".join(missing)}: write the name '
+                         'from your MATLAB file, or a number')
+    return out
+
+
+def _is_range(limits):
+    return (isinstance(limits, list) and len(limits) == 2
+            and all(type(x) in (int, float) for x in limits) and limits[0] < limits[1])
 
 
 def _controller(section, equations, start, duration):
